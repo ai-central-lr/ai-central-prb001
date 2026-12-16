@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI CENTRAL · PRB-001</title>
+<style>
+  body{margin:0;background:#09090B;color:#FAFAFA;font:14px/1.5 system-ui,sans-serif}
+  main{max-width:760px;margin:0 auto;padding:32px 20px}
+  h1{font-size:18px;margin:0 0 4px} .sub{color:#A1A1AA;margin:0 0 24px}
+  .card{background:#141417;border:1px solid #27272A;border-radius:10px;padding:16px;margin-bottom:16px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .kpi b{display:block;font-size:22px} .kpi span{color:#A1A1AA;font-size:12px}
+  table{width:100%;border-collapse:collapse;font-family:ui-monospace,monospace;font-size:12px}
+  td,th{padding:6px 8px;border-bottom:1px solid #27272A;text-align:left}
+  .ok{color:#4ade80}.hueco{color:#f87171}.dup{color:#38BDF8}
+  input,button{background:#1C1C21;color:#FAFAFA;border:1px solid #27272A;border-radius:6px;padding:8px;margin:4px 0;width:100%;box-sizing:border-box}
+  button{background:#2764FF;border:0;cursor:pointer}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>PRB-001 · Evento programado con la ASUS apagada</h1>
+  <p class="sub" id="actualizado">Sin datos todavía.</p>
+
+  <section class="card" id="login">
+    <input id="email" type="email" placeholder="Email">
+    <input id="pass" type="password" placeholder="Contraseña">
+    <button id="entrar">Entrar</button>
+    <p class="sub" id="msg"></p>
+  </section>
+
+  <section id="panel" class="hidden">
+    <div class="card kpis">
+      <div class="kpi"><b id="k-esp">–</b><span>Slots esperados</span></div>
+      <div class="kpi"><b id="k-ok">–</b><span>Eventos guardados</span></div>
+      <div class="kpi"><b id="k-hue">–</b><span>Huecos</span></div>
+      <div class="kpi"><b id="k-dup">–</b><span>Duplicados evitados</span></div>
+    </div>
+    <div class="card"><table><thead><tr><th>Slot (UTC)</th><th>Estado</th><th>Intentos</th></tr></thead><tbody id="filas"></tbody></table></div>
+  </section>
+</main>
+<script src="config.js"></script>
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+const { SUPABASE_URL, SUPABASE_ANON_KEY } = window.PRB_CONFIG;
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = (id) => document.getElementById(id);
+
+$("entrar").onclick = async () => {
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value, password: $("pass").value });
+  if (error) { $("msg").textContent = error.message; return; }
+  cargar();
+};
+
+async function cargar() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return;
+  $("login").classList.add("hidden"); $("panel").classList.remove("hidden");
+
+  const [{ data: ev, error: e1 }, { data: ej, error: e2 }] = await Promise.all([
+    sb.from("eventos_programados").select("clave_slot,slot_utc").order("slot_utc", { ascending: false }).limit(1000),
+    sb.from("ejecuciones").select("clave_slot,resultado").order("intentado_en", { ascending: false }).limit(5000),
+  ]);
+  if (e1 || e2) { $("actualizado").textContent = "Error al leer: " + (e1 || e2).message; return; }
+
+  const guardados = new Set(ev.map(e => new Date(e.slot_utc).toISOString()));
+  const intentos = {}; let dups = 0;
+  for (const x of ej) {
+    const s = x.clave_slot.split(":").slice(1).join(":");
+    (intentos[s] ||= []).push(x.resultado);
+    if (x.resultado === "duplicado") dups++;
+  }
+
+  // Slots esperados: cada hora desde el primer evento hasta la última hora cerrada.
+  const filas = [];
+  if (ev.length) {
+    const primero = new Date(ev[ev.length - 1].slot_utc);
+    const ahora = new Date(); ahora.setUTCMinutes(0, 0, 0);
+    for (let t = ahora.getTime(); t >= primero.getTime(); t -= 3600e3) filas.push(new Date(t).toISOString());
+  }
+  const huecos = filas.filter(s => !guardados.has(s)).length;
+
+  $("k-esp").textContent = filas.length; $("k-ok").textContent = guardados.size;
+  $("k-hue").textContent = huecos;        $("k-dup").textContent = dups;
+  $("filas").innerHTML = filas.slice(0, 300).map(s => {
+    const okk = guardados.has(s), it = intentos[s] || [];
+    return `<tr><td>${s.replace("T"," ").slice(0,16)}</td><td class="${okk?"ok":"hueco"}">${okk?"guardado":"HUECO"}</td><td>${it.join(", ")||"–"}</td></tr>`;
+  }).join("");
+  $("actualizado").textContent = "Leído " + new Date().toLocaleString("es-AR");
+}
+cargar();
+</script>
+</body>
+</html>
