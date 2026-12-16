@@ -17,8 +17,7 @@ async function supabase(path, body, prefer) {
   const res = await fetch(url, {
     method: "POST",
     headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
+      apikey: key, // claves nuevas sb_secret_: solo en el header apikey (no Bearer)
       "Content-Type": "application/json",
       Prefer: prefer,
     },
