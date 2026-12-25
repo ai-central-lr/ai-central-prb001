@@ -88,7 +88,7 @@ async function cargar() {
     const okk = guardados.has(s), it = intentos[s] || [];
     return `<tr><td>${s.replace("T"," ").slice(0,16)}</td><td class="${okk?"ok":"hueco"}">${okk?"guardado":"HUECO"}</td><td>${it.join(", ")||"–"}</td></tr>`;
   }).join("");
-  $("actualizado").textContent = "Leído " + new Date().toLocaleString("es-AR");
+  $("actualizado").textContent = "Leído " + new Date().toLocaleString("es-AR", { hour12: false });
 }
 cargar();
 </script>
